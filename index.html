@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Câmera da Arca de Noé</title>
+    <!-- Tailwind CSS para layout responsivo -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Tone.js para gerar sons de chuva, trovão suave e sinos mágicos sem arquivos externos -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <!-- Fonte lúdica e amigável para crianças -->
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;700&display=swap" rel="stylesheet">
+    <style>
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #1e293b;
+            font-family: 'Fredoka', sans-serif;
+            touch-action: manipulation;
+        }
+
+        /* Vídeo da câmera em tela cheia */
+        #camera-feed {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            z-index: 1;
+        }
+
+        /* Fundo de céu chuvoso caso a câmera ainda não tenha permissão ou não exista */
+        #fallback-bg {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(180deg, #334155 0%, #475569 55%, #0284c7 100%);
+            z-index: 0;
+        }
+
+        /* Camada sutil de atmosfera de chuva sobre a câmera */
+        #rain-tint {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(180deg, rgba(15, 23, 42, 0.32) 0%, rgba(14, 165, 233, 0.12) 100%);
+            pointer-events: none;
+            z-index: 2;
+        }
+
+        /* Canvas das gotas de chuva */
+        #rain-canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 5;
+        }
+
+        /* Container da Arca flutuante centralizada */
+        #ark-stage {
+            position: fixed;
+            bottom: 22%;
+            left: 0;
+            width: 100%;
+            height: 55%;
+            display: flex;
+            align-items: flex-end;
+            justify-content: center;
+            pointer-events: none;
+            z-index: 4;
+            overflow: visible;
+        }
+
+        /* Tamanho e interatividade da Arca */
+        #ark-mover {
+            width: clamp(260px, 78vw, 440px);
+            pointer-events: auto;
+            cursor: pointer;
+            transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+            filter: drop-shadow(0 16px 24px rgba(0, 0, 0, 0.32));
+        }
+
+        #ark-mover:active {
+            transform: scale(0.95);
+        }
+
+        /* Animação do arco-íris mágico que cresce ao aparecer */
+        #rainbow-arc {
+            position: fixed;
+            top: 8%;
+            left: 50%;
+            transform: translateX(-50%) scale(0.15);
+            transform-origin: center bottom;
+            width: clamp(300px, 90vw, 720px);
+            opacity: 0;
+            transition: opacity 0.8s ease-in-out, transform 1.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+            pointer-events: none;
+            z-index: 3;
+        }
+
+        #rainbow-arc.visible {
+            opacity: 0.88;
+            transform: translateX(-50%) scale(1);
+        }
+
+        /* Movimento de balanço suave nas ondas */
+        #ark-bobber {
+            animation: bobbing 3.6s ease-in-out infinite;
+            transform-origin: center bottom;
+        }
+
+        @keyframes bobbing {
+            0%, 100% {
+                transform: translateY(14px) rotate(-2.4deg);
+            }
+            50% {
+                transform: translateY(-4px) rotate(2.4deg);
+            }
+        }
+
+        /* Ondas animadas no rodapé (sobem e descem junto com a arca para não parecer que ela voa) */
+        .waves-container {
+            position: fixed;
+            bottom: -14px;
+            left: 0;
+            width: 100%;
+            height: 44vh;
+            min-height: 220px;
+            pointer-events: none;
+            z-index: 5;
+            overflow: hidden;
+        /* Ondas animadas no rodapé (agora com superfície reta e movimento suave) */
+        .waves-container {
+            position: fixed;
+            bottom: -14px;
+            left: 0;
+            width: 100%;
+            height: 36vh;
+            min-height: 200px;
+            pointer-events: none;
+            z-index: 5;
+            overflow: hidden;
+            animation: waterSwell 3.6s ease-in-out infinite;
+        }
+
+        @keyframes waterSwell {
+            0%, 100% {
+                transform: translateY(10px);
+            }
+            50% {
+                transform: translateY(-2px);
+            }
+        }
+
+        .wave-svg {
+            position: absolute;
+            bottom: 0;
+            width: 100%;
+            height: 100%;
+        }
+
+        .wave-back {
+            opacity: 0.55;
+        }
+
+        .wave-front {
+            opacity: 0.78;
+        }
+
+        /* Animação da pombinha voando */
+        .dove-float {
+            animation: doveWing 0.7s ease-in-out infinite alternate;
+            transform-origin: center;
+        }
+
+        @keyframes doveWing {
+            from { transform: translateY(0) scaleY(1); }
+            to { transform: translateY(-5px) scaleY(0.85); }
+        }
+
+        /* Botão flutuante estilo bolha infantil */
+        .kid-btn {
+            box-shadow: 0 8px 0 rgba(0, 0, 0, 0.2), 0 12px 24px rgba(0, 0, 0, 0.28);
+            transition: transform 0.12s ease, box-shadow 0.12s ease;
+        }
+
+        .kid-btn:active {
+            transform: translateY(4px);
+            box-shadow: 0 4px 0 rgba(0, 0, 0, 0.2), 0 6px 12px rgba(0, 0, 0, 0.2);
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Fundo fallback bonito caso a câmera seja negada ou não esteja disponível -->
+    <div id="fallback-bg"></div>
+
+    <!-- Feed da Câmera Real -->
+    <video id="camera-feed" autoplay playsinline muted></video>
+
+    <!-- Leve filtro atmosférico para parecer que está chovendo de verdade -->
+    <div id="rain-tint"></div>
+
+    <!-- Arco-íris SVG que aparece ao tocar no botão mágico -->
+    <svg id="rainbow-arc" viewBox="0 0 600 320" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M40 300 A260 260 0 0 1 560 300" stroke="#ef4444" stroke-width="18" stroke-linecap="round"/>
+        <path d="M58 300 A242 242 0 0 1 542 300" stroke="#f97316" stroke-width="18" stroke-linecap="round"/>
+        <path d="M76 300 A224 224 0 0 1 524 300" stroke="#facc15" stroke-width="18" stroke-linecap="round"/>
+        <path d="M94 300 A206 206 0 0 1 506 300" stroke="#22c55e" stroke-width="18" stroke-linecap="round"/>
+        <path d="M112 300 A188 188 0 0 1 488 300" stroke="#3b82f6" stroke-width="18" stroke-linecap="round"/>
+        <path d="M130 300 A170 170 0 0 1 470 300" stroke="#a855f7" stroke-width="18" stroke-linecap="round"/>
+
+        <!-- Nuvem fofa na ponta esquerda -->
+        <g transform="translate(85, 290)" fill="#ffffff" stroke="#e2e8f0" stroke-width="3">
+            <circle cx="-36" cy="4" r="24"/>
+            <circle cx="-8" cy="-14" r="30"/>
+            <circle cx="24" cy="-8" r="26"/>
+            <circle cx="44" cy="8" r="20"/>
+            <rect x="-42" y="2" width="90" height="24" rx="12" stroke="none"/>
+        </g>
+
+        <!-- Nuvem fofa na ponta direita -->
+        <g transform="translate(515, 290)" fill="#ffffff" stroke="#e2e8f0" stroke-width="3">
+            <circle cx="-44" cy="8" r="20"/>
+            <circle cx="-24" cy="-8" r="26"/>
+            <circle cx="8" cy="-14" r="30"/>
+            <circle cx="36" cy="4" r="24"/>
+            <rect x="-48" y="2" width="90" height="24" rx="12" stroke="none"/>
+        </g>
+    </svg>
+
+    <!-- Palco onde a Arca de Noé navega -->
+    <div id="ark-stage">
+        <div id="ark-mover" title="Toque na Arca!">
+            <div id="ark-bobber">
+                <!-- Ilustração fofa em SVG da Arca de Noé com bichinhos e pombinha -->
+                <svg viewBox="0 0 380 280" xmlns="http://www.w3.org/2000/svg" class="w-full h-auto">
+                    <!-- Pombinha branca com raminho -->
+                    <g class="dove-float" transform="translate(275, 22)">
+                        <path d="M18 18 C10 4, 2 10, 6 22 C14 26, 26 24, 34 16 C28 8, 22 6, 18 18 Z" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.5"/>
+                        <circle cx="32" cy="14" r="5.5" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.5"/>
+                        <circle cx="34" cy="13" r="1.2" fill="#1e293b"/>
+                        <path d="M37 14 L42 16 L37 18 Z" fill="#f59e0b"/>
+                        <!-- Raminho verde -->
+                        <path d="M40 16 Q47 18 50 13" stroke="#16a34a" stroke-width="2" fill="none" stroke-linecap="round"/>
+                        <ellipse cx="48" cy="13" rx="3" ry="1.8" fill="#22c55e" transform="rotate(-30 48 13)"/>
+                    </g>
+
+                    <!-- Telhado de madeira da casinha da Arca -->
+                    <path d="M88 128 L190 66 L292 128 Z" fill="#b45309" stroke="#78350f" stroke-width="5" stroke-linejoin="round"/>
+                    <path d="M108 126 L190 78 L272 126" fill="#d97706" opacity="0.45"/>
+
+                    <!-- Corpo da casinha -->
+                    <rect x="108" y="126" width="164" height="58" rx="6" fill="#fef3c7" stroke="#92400e" stroke-width="5"/>
+
+                    <!-- Janelas redondas com bichinhos fofos -->
+                    <!-- Janela da esquerda: Girafa -->
+                    <circle cx="144" cy="154" r="18" fill="#38bdf8" stroke="#92400e" stroke-width="4"/>
+                    <rect x="139" y="148" width="10" height="22" rx="4" fill="#fbbf24"/>
+                    <circle cx="144" cy="146" r="7.5" fill="#fbbf24"/>
+                    <circle cx="141.5" cy="144.5" r="1.3" fill="#1e293b"/>
+                    <circle cx="146.5" cy="144.5" r="1.3" fill="#1e293b"/>
+                    <line x1="140" y1="139" x2="138" y2="134" stroke="#92400e" stroke-width="2" stroke-linecap="round"/>
+                    <line x1="148" y1="139" x2="150" y2="134" stroke="#92400e" stroke-width="2" stroke-linecap="round"/>
+
+                    <!-- Janela do meio: Leãozinho -->
+                    <circle cx="190" cy="154" r="18" fill="#38bdf8" stroke="#92400e" stroke-width="4"/>
+                    <circle cx="190" cy="153" r="11" fill="#ea580c"/>
+                    <circle cx="190" cy="153" r="7.5" fill="#fde047"/>
+                    <circle cx="187.5" cy="152" r="1.2" fill="#1e293b"/>
+                    <circle cx="192.5" cy="152" r="1.2" fill="#1e293b"/>
+                    <circle cx="190" cy="155" r="1.5" fill="#7c2d12"/>
+
+                    <!-- Janela da direita: Elefantinho -->
+                    <circle cx="236" cy="154" r="18" fill="#38bdf8" stroke="#92400e" stroke-width="4"/>
+                    <circle cx="226" cy="151" r="6" fill="#94a3b8"/>
+                    <circle cx="246" cy="151" r="6" fill="#94a3b8"/>
+                    <circle cx="236" cy="152" r="8.5" fill="#cbd5e1"/>
+                    <circle cx="233.5" cy="150.5" r="1.2" fill="#1e293b"/>
+                    <circle cx="238.5" cy="150.5" r="1.2" fill="#1e293b"/>
+                    <path d="M236 153 Q236 163 241 163" stroke="#cbd5e1" stroke-width="4" fill="none" stroke-linecap="round"/>
+
+                    <!-- Casco principal da Arca -->
+                    <path d="M24 176 L356 176 C348 228, 306 256, 250 256 L130 256 C74 256, 32 228, 24 176 Z" fill="#92400e" stroke="#451a03" stroke-width="5.5" stroke-linejoin="round"/>
+                    <!-- Faixas de madeira no casco -->
+                    <path d="M36 196 L344 196" stroke="#b45309" stroke-width="5" stroke-linecap="round"/>
+                    <path d="M52 218 L328 218" stroke="#b45309" stroke-width="5" stroke-linecap="round"/>
+                    <path d="M84 240 L296 240" stroke="#78350f" stroke-width="4" stroke-linecap="round"/>
+
+                    <!-- Vigias douradas no casco -->
+                    <circle cx="115" cy="207" r="7" fill="#fef08a" stroke="#78350f" stroke-width="3"/>
+                    <circle cx="190" cy="207" r="7" fill="#fef08a" stroke="#78350f" stroke-width="3"/>
+                    <circle cx="265" cy="207" r="7" fill="#fef08a" stroke="#78350f" stroke-width="3"/>
+
+                    <!-- Brilho da madeira -->
+                    <path d="M55 182 L130 182" stroke="#fde68a" stroke-width="3" stroke-linecap="round" opacity="0.5"/>
+                </svg>
+            </div>
+        </div>
+    <!-- Água reta e suave na parte inferior -->
+    <div class="waves-container">
+        <svg class="wave-svg wave-back" viewBox="0 0 1200 120" preserveAspectRatio="none">
+            <rect x="0" y="34" width="1200" height="86" fill="#0369a1"></rect>
+        </svg>
+        <svg class="wave-svg wave-front" viewBox="0 0 1200 120" preserveAspectRatio="none">
+            <rect x="0" y="42" width="1200" height="78" fill="#0ea5e9"></rect>
+            <!-- Linha sutil de brilho na superfície reta da água -->
+            <line x1="0" y1="42" x2="1200" y2="42" stroke="#bae6fd" stroke-width="2" opacity="0.65"></line>
+        </svg>
+    </div>
+
+    <!-- Canvas da chuva -->
+    <canvas id="rain-canvas"></canvas>
+
+    <!-- Interface minimalista: apenas 2 botões fofos no rodapé -->
+    <div class="fixed bottom-6 left-0 right-0 flex items-center justify-center gap-5 z-20 px-4 pointer-events-none">
+        <!-- Botão de Som da Chuva -->
+        <button id="sound-btn" aria-label="Ligar ou desligar som da chuva" class="kid-btn pointer-events-auto bg-sky-500 hover:bg-sky-400 text-white font-bold text-lg px-5 py-3.5 rounded-full flex items-center gap-2 border-4 border-white/80">
+            <span id="sound-icon" class="text-2xl">🔇</span>
+            <span id="sound-text">Som</span>
+        </button>
+
+        <!-- Botão do Arco-íris -->
+        <button id="rainbow-btn" aria-label="Mostrar arco-íris mágico" class="kid-btn pointer-events-auto bg-amber-400 hover:bg-amber-300 text-amber-950 font-bold text-lg px-5 py-3.5 rounded-full flex items-center gap-2 border-4 border-white/80">
+            <span class="text-2xl">🌈</span>
+            <span>Arco-íris</span>
+        </button>
+    </div>
+
+    <!-- Aviso sutil caso não tenha permissão de câmera -->
+    <div id="camera-toast" class="hidden fixed top-5 left-1/2 -translate-x-1/2 bg-white/90 text-slate-800 px-5 py-2.5 rounded-full shadow-lg text-sm font-bold z-30 text-center max-w-[90vw]">
+        ☁️ Usando modo céu mágico (câmera não permitida)
+    </div>
+
+    <script>
+        // ==========================================
+        // 1. INICIALIZAÇÃO AUTOMÁTICA DA CÂMERA
+        // ==========================================
+        const video = document.getElementById('camera-feed');
+        const cameraToast = document.getElementById('camera-toast');
+
+        async function startCamera() {
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                showFallbackToast();
+                return;
+            }
+            try {
+                // Prioriza a câmera traseira para efeito de realidade aumentada
+                const stream = await navigator.mediaDevices.getUserMedia({
+                    video: { facingMode: { ideal: 'environment' } },
+                    audio: false
+                });
+                video.srcObject = stream;
+            } catch (err) {
+                showFallbackToast();
+            }
+        }
+
+        function showFallbackToast() {
+            cameraToast.classList.remove('hidden');
+            setTimeout(() => {
+                cameraToast.classList.add('hidden');
+            }, 4500);
+        }
+
+        // ==========================================
+        // 2. SISTEMA DE CHUVA REALISTA E FOFO
+        // ==========================================
+        const canvas = document.getElementById('rain-canvas');
+        const ctx = canvas.getContext('2d');
+        let drops = [];
+        let splashes = [];
+
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            initDrops();
+        }
+
+        function initDrops() {
+            drops = [];
+            const dropCount = Math.min(Math.floor(window.innerWidth * 0.22), 140);
+            for (let i = 0; i < dropCount; i++) {
+                drops.push({
+                    x: Math.random() * canvas.width,
+                    y: Math.random() * canvas.height,
+                    length: 14 + Math.random() * 18,
+                    speed: 9 + Math.random() * 8,
+                    opacity: 0.3 + Math.random() * 0.45
+                });
+            }
+        }
+
+        function drawRain() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // Desenha gotas caindo
+            ctx.lineCap = 'round';
+            for (let i = 0; i < drops.length; i++) {
+                const d = drops[i];
+                ctx.beginPath();
+                ctx.strokeStyle = `rgba(224, 242, 254, ${d.opacity})`;
+                ctx.lineWidth = 2.2;
+                ctx.moveTo(d.x, d.y);
+                ctx.lineTo(d.x - 2.5, d.y + d.length);
+                ctx.stroke();
+
+                d.y += d.speed;
+                d.x -= 1.2;
+
+                // Reseta a gota quando chega nas ondas
+                if (d.y > canvas.height - 60) {
+                    if (Math.random() < 0.25) {
+                        splashes.push({
+                            x: d.x,
+                            y: canvas.height - (20 + Math.random() * 55),
+                            radius: 2,
+                            alpha: 0.7
+                        });
+                    }
+                    d.y = -20;
+                    d.x = Math.random() * (canvas.width + 60);
+                }
+            }
+
+            // Desenha respingos redondinhos nas ondas
+            for (let j = splashes.length - 1; j >= 0; j--) {
+                const s = splashes[j];
+                ctx.beginPath();
+                ctx.strokeStyle = `rgba(255, 255, 255, ${s.alpha})`;
+                ctx.lineWidth = 1.8;
+                ctx.ellipse(s.x, s.y, s.radius * 2, s.radius * 0.7, 0, 0, Math.PI * 2);
+                ctx.stroke();
+
+                s.radius += 0.6;
+                s.alpha -= 0.04;
+                if (s.alpha <= 0) {
+                    splashes.splice(j, 1);
+                }
+            }
+
+            requestAnimationFrame(drawRain);
+        }
+
+        window.addEventListener('resize', resizeCanvas);
+
+        // ==========================================
+        // 3. ÁUDIO PROCEDURAL (CHUVA + SININHO)
+        // ==========================================
+        let isSoundOn = false;
+        let rainNoise = null;
+        let rainFilter = null;
+        let rainGain = null;
+        let chimeSynth = null;
+
+        const soundBtn = document.getElementById('sound-btn');
+        const soundIcon = document.getElementById('sound-icon');
+        const soundText = document.getElementById('sound-text');
+
+        async function initAudio() {
+            if (rainNoise) return;
+            await Tone.start();
+
+            // Ruído rosa filtrado para som relaxante de chuva
+            rainNoise = new Tone.Noise('pink');
+            rainFilter = new Tone.Filter({
+                type: 'lowpass',
+                frequency: 950,
+                rolloff: -12
+            });
+            rainGain = new Tone.Gain(0.18).toDestination();
+
+            rainNoise.connect(rainFilter);
+            rainFilter.connect(rainGain);
+
+            // Sininho mágico para quando a criança toca na arca ou no arco-íris
+            chimeSynth = new Tone.PolySynth(Tone.Synth, {
+                oscillator: { type: 'sine' },
+                envelope: { attack: 0.02, decay: 0.4, sustain: 0.1, release: 0.8 }
+            }).toDestination();
+            chimeSynth.volume.value = -8;
+        }
+
+        soundBtn.addEventListener('click', async () => {
+            await initAudio();
+            if (!isSoundOn) {
+                rainNoise.start();
+                isSoundOn = true;
+                soundIcon.textContent = '🌧️';
+                soundText.textContent = 'Ligado';
+                soundBtn.classList.replace('bg-sky-500', 'bg-emerald-500');
+                soundBtn.classList.replace('hover:bg-sky-400', 'hover:bg-emerald-400');
+            } else {
+                rainNoise.stop();
+                isSoundOn = false;
+                soundIcon.textContent = '🔇';
+                soundText.textContent = 'Som';
+                soundBtn.classList.replace('bg-emerald-500', 'bg-sky-500');
+                soundBtn.classList.replace('hover:bg-emerald-400', 'hover:bg-sky-400');
+            }
+        });
+
+        // ==========================================
+        // 4. INTERAÇÕES MÁGICAS (ARCO-ÍRIS E ARCA)
+        // ==========================================
+        const rainbowBtn = document.getElementById('rainbow-btn');
+        const rainbowArc = document.getElementById('rainbow-arc');
+        const arkMover = document.getElementById('ark-mover');
+
+        rainbowBtn.addEventListener('click', async () => {
+            rainbowArc.classList.toggle('visible');
+            if (isSoundOn && chimeSynth) {
+                chimeSynth.triggerAttackRelease(['C5', 'E5', 'G5', 'C6'], '0.5');
+            }
+        });
+
+        arkMover.addEventListener('click', async () => {
+            if (!isSoundOn) {
+                await initAudio();
+            }
+            if (chimeSynth) {
+                chimeSynth.triggerAttackRelease(['G4', 'B4', 'D5'], '0.25');
+            }
+        });
+
+        // Inicia tudo automaticamente ao abrir
+        window.onload = function () {
+            resizeCanvas();
+            drawRain();
+            startCamera();
+        };
+    </script>
+</body>
+</html>
